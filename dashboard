@@ -1,0 +1,195 @@
+
+<?php
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+$role = $_SESSION['role'] ?? '';
+$loggedIn = isset($_SESSION['user_id']);
+
+if ($loggedIn && ($role === 'Admin' || $role === 'Staff')) {
+    include __DIR__ . '/header.php';
+    include __DIR__ . '/sidebar.php';
+    ?>
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <title>Dashboard - SMART Inventory</title>
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css">
+        <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+        <style>
+            body { background: #f7f6f3; }
+            .main-content { margin-left: 260px; padding: 32px 24px 24px 24px; min-height: 100vh; }
+            .dashboard-cards { display: flex; flex-wrap: wrap; gap: 24px; margin-bottom: 32px; }
+            .dashboard-card { flex: 1 1 220px; background: #fff; border-radius: 12px; box-shadow: 0 2px 8px rgba(124,92,59,0.07); padding: 28px 24px; display: flex; align-items: center; gap: 18px; min-width: 180px; }
+            .dashboard-card .icon { font-size: clamp(1.5em, 4vw, 2.2em); color: #a67c52; }
+            .dashboard-card .info { flex: 1; }
+            .dashboard-card .info .label { color: #888; font-size: clamp(0.9em, 2vw, 1.1em); }
+            .dashboard-card .info .value { font-size: clamp(1.2em, 4vw, 2em); font-weight: bold; color: #7c5c3b; }
+            .dashboard-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 32px; margin-bottom: 36px; }
+            .dashboard-table-section { margin-bottom: 36px; }
+            .dashboard-table-section h5 { margin-bottom: 12px; color: #7c5c3b; font-size: clamp(1em, 2vw, 1.2em); }
+            .table-responsive { background: #fff; border-radius: 10px; box-shadow: 0 2px 8px rgba(124,92,59,0.07); padding: 18px; }
+            @media (max-width: 1100px) {
+                .main-content { margin-left: 0; padding: 16px 4px; }
+                .dashboard-cards { flex-direction: column; gap: 16px; }
+                .dashboard-charts { grid-template-columns: 1fr; gap: 18px; }
+            }
+            @media (max-width: 600px) {
+                .dashboard-card { padding: 16px 8px; min-width: 120px; }
+                .main-content { padding: 8px 2px; }
+            }
+        </style>
+    </head>
+    <body>
+    <div class="main-content">
+        <!-- Top Summary Cards -->
+        <div class="dashboard-cards">
+            <div class="dashboard-card">
+                <span class="icon"><i class="bi bi-box-seam"></i></span>
+                <div class="info">
+                    <div class="label">Total Furniture Stock</div>
+                    <div class="value" id="totalStock"><?php echo isset($totalProducts) ? $totalProducts : 0; ?></div>
+                </div>
+            </div>
+            <div class="dashboard-card">
+                <span class="icon"><i class="bi bi-exclamation-triangle"></i></span>
+                <div class="info">
+                    <div class="label">Low Stock Items</div>
+                    <div class="value" id="lowStock"><?php echo isset($lowStockItems) ? $lowStockItems : 0; ?></div>
+                </div>
+            </div>
+            <div class="dashboard-card">
+                <span class="icon"><i class="bi bi-person-workspace"></i></span>
+                <div class="info">
+                    <div class="label">Pending Production Requests</div>
+                    <div class="value" id="pendingRequests"><?php echo isset($pendingOrders) ? $pendingOrders : 0; ?></div>
+                </div>
+            </div>
+            <div class="dashboard-card">
+                <span class="icon"><i class="bi bi-hammer"></i></span>
+                <div class="info">
+                    <div class="label">Products In Production</div>
+                    <div class="value" id="inProduction"><?php echo isset($inProduction) ? $inProduction : 0; ?></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Middle Section: Charts -->
+        <div class="dashboard-charts">
+            <div>
+                <canvas id="salesTrendChart"></canvas>
+            </div>
+            <div>
+                <canvas id="topSellingChart"></canvas>
+            </div>
+            <div>
+                <canvas id="stockLevelsChart"></canvas>
+            </div>
+            <div>
+                <canvas id="lowStockDonut"></canvas>
+            </div>
+            <div>
+                <canvas id="revenuePie"></canvas>
+            </div>
+        </div>
+
+        <!-- Bottom Section: Tables -->
+        <div class="dashboard-table-section">
+            <h5>Recent Sales / Transactions</h5>
+            <div class="table-responsive">
+                <table class="table table-striped">
+                    <thead><tr><th>Date</th><th>Invoice No.</th><th>Furniture Item</th><th>Quantity</th><th>Total</th><th>Status</th></tr></thead>
+                    <tbody id="recentSalesTable">
+                        <!-- Data rows here -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        <div class="dashboard-table-section">
+            <h5>Pending Production Requests</h5>
+            <div class="table-responsive">
+                <table class="table table-striped">
+                    <thead><tr><th>Request ID</th><th>Carpenter</th><th>Product Type</th><th>Size</th><th>Quantity</th><th>Status</th><th>Action</th></tr></thead>
+                    <tbody id="pendingRequestsTable">
+                        <!-- Data rows here -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        <div class="dashboard-table-section">
+            <h5>Products In Production</h5>
+            <div class="table-responsive">
+                <table class="table table-striped">
+                    <thead><tr><th>Product ID</th><th>Furniture Type</th><th>Carpenter</th><th>Start Date</th><th>Progress</th><th>Action</th></tr></thead>
+                    <tbody id="inProductionTable">
+                        <!-- Data rows here -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        <div class="dashboard-table-section">
+            <h5>Finished Products</h5>
+            <div class="table-responsive">
+                <table class="table table-striped">
+                    <thead><tr><th>Product ID</th><th>Furniture Type</th><th>Category</th><th>Quantity</th><th>Completion Date</th><th>Status</th><th>Action</th></tr></thead>
+                    <tbody id="finishedProductsTable">
+                        <!-- Data rows here -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <script>
+
+
+        // Chart.js example data
+        new Chart(document.getElementById('salesTrendChart'), {
+            type: 'line',
+            data: {
+                labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+                datasets: [{ label: 'Sales', data: [12, 19, 8, 15, 22, 17, 14], borderColor: '#7c5c3b', backgroundColor: 'rgba(124,92,59,0.1)', tension: 0.4 }]
+            },
+            options: { plugins: { legend: { display: false } }, responsive: true }
+        });
+        new Chart(document.getElementById('topSellingChart'), {
+            type: 'bar',
+            data: {
+                labels: ['Sofas', 'Tables', 'Chairs', 'Beds'],
+                datasets: [{ label: 'Top-Selling', data: [32, 27, 21, 15], backgroundColor: ['#a67c52','#7c5c3b','#e0c9a6','#ffe6c1'] }]
+            },
+            options: { plugins: { legend: { display: false } }, responsive: true }
+        });
+        new Chart(document.getElementById('stockLevelsChart'), {
+            type: 'bar',
+            data: {
+                labels: ['Sofas', 'Tables', 'Chairs', 'Beds'],
+                datasets: [{ label: 'Stock', data: [40, 30, 25, 25], backgroundColor: '#7c5c3b' }]
+            },
+            options: { plugins: { legend: { display: false } }, responsive: true }
+        });
+        new Chart(document.getElementById('lowStockDonut'), {
+            type: 'doughnut',
+            data: {
+                labels: ['Critical', 'Low', 'Safe'],
+                datasets: [{ data: [2, 5, 35], backgroundColor: ['#e74c3c','#f1c40f','#2ecc71'] }]
+            },
+            options: { plugins: { legend: { position: 'bottom' } }, cutout: '70%', responsive: true }
+        });
+        new Chart(document.getElementById('revenuePie'), {
+            type: 'pie',
+            data: {
+                labels: ['Sofas', 'Tables', 'Chairs', 'Beds'],
+                datasets: [{ data: [12000, 9000, 7000, 5000], backgroundColor: ['#a67c52','#7c5c3b','#e0c9a6','#ffe6c1'] }]
+            },
+            options: { plugins: { legend: { position: 'bottom' } }, responsive: true }
+        });
+    </script>
+    </body>
+    </html>
+<?php
+} else {
+    // Not logged in as Admin/Staff: show customer view only
+    include __DIR__ . '/customer_products.php';
+}
